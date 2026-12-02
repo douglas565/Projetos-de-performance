@@ -4,7 +4,8 @@ import {
   classifySaveError,
   MAX_SAVE_ATTEMPTS,
   RETRY_DELAYS_MS,
-  retryDelayMs
+  retryDelayMs,
+  podeCriarSemTransacao
 } from "../js/save-errors.js";
 
 test("classifySaveError identifica permission-denied como permanente", () => {
@@ -58,4 +59,17 @@ test("retryDelayMs adiciona jitter entre 0 e 500 ms", () => {
 
 test("MAX_SAVE_ATTEMPTS limita salvamentos a seis tentativas", () => {
   assert.equal(MAX_SAVE_ATTEMPTS, 6);
+});
+
+// v2.5.2 — fallback de create direto quando a transação não consegue ler doc novo
+test("podeCriarSemTransacao aceita permission-denied no primeiro save", () => {
+  assert.equal(podeCriarSemTransacao({ code: "permission-denied" }, { rev: 1 }), true);
+  assert.equal(podeCriarSemTransacao({ code: "permission-denied" }, {}), true);
+});
+
+test("podeCriarSemTransacao ignora outros erros e revisões já gravadas", () => {
+  assert.equal(podeCriarSemTransacao({ code: "unavailable" }, { rev: 1 }), false);
+  assert.equal(podeCriarSemTransacao({ code: "conflict" }, { rev: 1 }), false);
+  assert.equal(podeCriarSemTransacao(null, { rev: 1 }), false);
+  assert.equal(podeCriarSemTransacao({ code: "permission-denied" }, { rev: 4 }), false);
 });

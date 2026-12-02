@@ -31,3 +31,22 @@ export function retryDelayMs(attempt) {
   const jitter = typeof Math.random === "function" ? Math.floor(Math.random() * 501) : 0;
   return RETRY_DELAYS_MS[index] + jitter;
 }
+
+/**
+ * Decide se vale repetir a gravação como CREATE direto (sem transação).
+ *
+ * Por que isso existe: as regras do Firestore avaliam `allow get` contra o
+ * documento — e num documento que ainda NÃO existe `resource` é nulo, então
+ * qualquer regra que leia `resource.data` (ownerUid, etc.) falha. Resultado:
+ * `runTransaction()` faz um get antes de gravar, esse get é negado para quem
+ * não é admin, e o primeiro save de um Kaizen novo morre com permission-denied.
+ * O create em si é permitido — só a leitura prévia não é.
+ *
+ * Só tentamos o fallback para o primeiro save (rev 1) e apenas quando o erro
+ * é permission-denied; qualquer outro caso segue o fluxo normal de erro.
+ */
+export function podeCriarSemTransacao(err, kaizenData) {
+  if (!err || err.code !== "permission-denied") return false;
+  const rev = Number(kaizenData?.rev);
+  return !Number.isFinite(rev) || rev <= 1;
+}

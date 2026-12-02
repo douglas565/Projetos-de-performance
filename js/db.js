@@ -30,6 +30,7 @@ import { podeAcessarHub } from "./access.js";
 import {
   classifySaveError,
   retryDelayMs,
+  podeCriarSemTransacao,
   MAX_SAVE_ATTEMPTS
 } from "./save-errors.js";
 
@@ -141,6 +142,31 @@ export async function getKaizenById(kaizenId) {
 }
 
 /**
+ * Monta o documento de um Kaizen novo (rev 1). Usado tanto pela transação
+ * quanto pelo create direto de fallback — os dois caminhos precisam gravar
+ * exatamente o mesmo payload.
+ */
+function buildNewKaizenPayload(kaizenData, user, keywords) {
+  const newPayload = {
+    ...kaizenData,
+    rev: 1,
+    schemaVersion: 2,
+    searchKeywords: keywords,
+    ownerUid: user.uid,
+    ownerEmail: user.email || "",
+    ownerNome: user.displayName || (user.email ? user.email.split("@")[0] : ""),
+    arquivado: false,
+    criadoEm: serverTimestamp(),
+    criadoPor: user.uid,
+    atualizadoEm: serverTimestamp(),
+    atualizadoPor: user.uid,
+    atualizadoPorNome: user.displayName || user.email || ""
+  };
+  delete newPayload.id;
+  return newPayload;
+}
+
+/**
  * Grava ou atualiza um Kaizen usando runTransaction para controle de concorrência otimista (rev)
  */
 export async function saveKaizenWithTransaction(kaizenId, kaizenData, user) {
@@ -160,60 +186,63 @@ export async function saveKaizenWithTransaction(kaizenId, kaizenData, user) {
   kaizenData.beneficio = beneficioPrevistoDe(kaizenData);
   aplicarPercentualAutomatico(kaizenData);
 
-  return await runTransaction(db, async (transaction) => {
-    const snap = await transaction.get(docRef);
-    const keywords = generateSearchKeywords(kaizenData);
+  const keywords = generateSearchKeywords(kaizenData);
 
-    if (snap.exists()) {
-      const server = snap.data();
-      const serverRev = Number(server.rev) || 1;
-      const localRev = Number(kaizenData.rev) || 1;
+  try {
+    return await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(docRef);
 
-      // Se a revisão divergir, lança erro de conflito
-      if (localRev !== serverRev) {
-        const conflictErr = new Error("CONFLITO_CONCORRENCIA");
-        conflictErr.code = "conflict";
-        conflictErr.serverData = server;
-        throw conflictErr;
+      if (snap.exists()) {
+        const server = snap.data();
+        const serverRev = Number(server.rev) || 1;
+        const localRev = Number(kaizenData.rev) || 1;
+
+        // Se a revisão divergir, lança erro de conflito
+        if (localRev !== serverRev) {
+          const conflictErr = new Error("CONFLITO_CONCORRENCIA");
+          conflictErr.code = "conflict";
+          conflictErr.serverData = server;
+          throw conflictErr;
+        }
+
+        const nextRev = serverRev + 1;
+        const updatePayload = {
+          ...kaizenData,
+          rev: nextRev,
+          schemaVersion: Number(server.schemaVersion) || 2,
+          searchKeywords: keywords,
+          atualizadoEm: serverTimestamp(),
+          atualizadoPor: user.uid,
+          atualizadoPorNome: user.displayName || user.email || ""
+        };
+        delete updatePayload.id;
+
+        transaction.set(docRef, updatePayload, { merge: true });
+        return { success: true, rev: nextRev };
       }
 
-      const nextRev = serverRev + 1;
-      const updatePayload = {
-        ...kaizenData,
-        rev: nextRev,
-        schemaVersion: Number(server.schemaVersion) || 2,
-        searchKeywords: keywords,
-        atualizadoEm: serverTimestamp(),
-        atualizadoPor: user.uid,
-        atualizadoPorNome: user.displayName || user.email || ""
-      };
-      delete updatePayload.id;
-
-      transaction.set(docRef, updatePayload, { merge: true });
-      return { success: true, rev: nextRev };
-    } else {
       // Criação de novo Kaizen
-      const newPayload = {
-        ...kaizenData,
-        rev: 1,
-        schemaVersion: 2,
-        searchKeywords: keywords,
-        ownerUid: user.uid,
-        ownerEmail: user.email || "",
-        ownerNome: user.displayName || (user.email ? user.email.split("@")[0] : ""),
-        arquivado: false,
-        criadoEm: serverTimestamp(),
-        criadoPor: user.uid,
-        atualizadoEm: serverTimestamp(),
-        atualizadoPor: user.uid,
-        atualizadoPorNome: user.displayName || user.email || ""
-      };
-      delete newPayload.id;
-
-      transaction.set(docRef, newPayload);
+      transaction.set(docRef, buildNewKaizenPayload(kaizenData, user, keywords));
       return { success: true, rev: 1 };
+    });
+  } catch (err) {
+    // v2.5.2 — Primeiro save de usuário comum (não admin).
+    // A transação lê o documento antes de gravar; num documento que ainda não
+    // existe essa leitura é negada pelas regras (`resource` é nulo), então o
+    // create nunca acontecia e o usuário via "Sem permissão para salvar".
+    // O create em si é autorizado: refazemos a gravação sem leitura prévia.
+    if (podeCriarSemTransacao(err, kaizenData)) {
+      try {
+        await setDoc(docRef, buildNewKaizenPayload(kaizenData, user, keywords));
+        return { success: true, rev: 1, created: true };
+      } catch (createErr) {
+        // Se o create direto também falhar (doc já existe, usuário bloqueado,
+        // etc.), o erro original é o que melhor descreve o problema.
+        throw err;
+      }
     }
-  });
+    throw err;
+  }
 }
 
 /**
