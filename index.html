@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="app-version" content="2.5.1">
-  <meta name="app-build" content="20261202-01">
+  <meta name="app-build" content="20261202-02">
   <meta name="description" content="Kaizen Hub v2 — Gestão e execução de projetos de melhoria contínua (Standard Kaizen SOL-FR-0013).">
   <meta name="theme-color" content="#0A66FF">
   <title>Kaizen Hub · Gestão de Projetos</title>
-  <link rel="stylesheet" href="style.css?v=20261202-01">
+  <link rel="stylesheet" href="style.css?v=20261202-02">
 </head>
 <body>
 
@@ -41,7 +41,7 @@
     <span id="saveStatus" class="save-status" role="status" aria-live="polite"></span>
     <span id="userChip" class="chip"></span>
     <button type="button" id="btnMigrate" class="btn ghost small" title="Importar projetos da versão anterior">Migrar meus kaizens</button>
-    <a href="admin.html?v=20261202-01" id="linkAdmin" class="btn ghost small hidden">Painel executivo</a>
+    <a href="admin.html?v=20261202-02" id="linkAdmin" class="btn ghost small hidden">Painel executivo</a>
     <button type="button" id="btnLogout" class="btn ghost small">Sair</button>
   </div>
 </header>
@@ -341,12 +341,12 @@
             </select>
           </label>
           <label>% CONCLUÍDA (automático)
-            <span class="pct-readout" id="pctReadout" title="Calculado automaticamente a partir dos campos (fórmula de 17 pontos)">
+            <span class="pct-readout" id="pctReadout" title="Calculado automaticamente a partir dos campos (fórmula de 100 pontos — plano de ação vale 50)">
               <strong id="pctValue">0%</strong>
               <span class="pct-track" id="pctTrack" role="progressbar" aria-label="Percentual de conclusão" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                 <span class="pct-fill" id="pctBar"></span>
               </span>
-              <small id="pctDetalhe" class="hint">0 de 17 pontos</small>
+              <small id="pctDetalhe" class="hint">0 de 100 pontos</small>
             </span>
           </label>
         </div>
@@ -429,7 +429,7 @@
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px">
-          <span class="hint">O % de conclusão é calculado automaticamente a partir dos campos (17 pontos).</span>
+          <span class="hint">O % de conclusão é calculado automaticamente a partir dos campos (100 pontos — o plano de ação vale 50 e só conta ação concluída).</span>
           <button type="button" id="btnCalcPct" class="btn small ghost">Atualizar % automático</button>
         </div>
       </section>
@@ -658,7 +658,7 @@
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
 <!-- SCRIPTS EM MÓDULOS ES NATIVOS -->
-<script type="module" src="app.js?v=20261202-01"></script>
+<script type="module" src="app.js?v=20261202-02"></script>
 
 </body>
 </html>

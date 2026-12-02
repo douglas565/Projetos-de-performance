@@ -1194,7 +1194,7 @@ function updatePercentualDisplay(pct = activeKaizen ? activeKaizen.percentual : 
 }
 
 /**
- * F2 — Recalcula o percentual a partir dos campos (fórmula congelada de 17
+ * F2 — Recalcula o percentual a partir dos campos (fórmula congelada de 100
  * pontos) e propaga para o objeto ativo e para o readout. Chamado antes de
  * qualquer gravação e a cada alteração de campo.
  */

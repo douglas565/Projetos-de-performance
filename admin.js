@@ -19,7 +19,7 @@ import {
 import { showToast, initThemeToggle, escapeHtml } from "./js/ui.js";
 import { initVersionProbe, getLocalIdentity, formatIdentity } from "./js/version.js";
 import { restoreKaizen } from "./js/db.js";
-import { calcularPercentual } from "./js/percentual.js";
+import { calcularPercentual, PERCENTUAL_VERSAO } from "./js/percentual.js";
 import { agregarDashboard, beneficioPrevistoDe, beneficioRealizadoDe } from "./js/dashboard-metrics.js";
 import { migrarBeneficioPrevistoRealizado } from "./js/kaizen-model.js";
 
@@ -199,7 +199,7 @@ function setupTabs() {
 }
 
 /**
- * F5 — Recalcula o percentual automático (17 pontos) de TODOS os kaizens.
+ * F5 — Recalcula o percentual automático (100 pontos) de TODOS os kaizens.
  * Roda com a sessão do admin (as rules permitem update por admin).
  * Baixa um backup JSON completo ANTES de qualquer gravação e é idempotente:
  * documentos já migrados (origem auto e percentual igual) são pulados.
@@ -244,12 +244,13 @@ async function recalcularPercentualTodos() {
       const antigo = Number(k.percentual) || 0;
       const jaAuto = k.percentualOrigem === "auto";
 
-      if (jaAuto && antigo === novo && "percentualManualLegado" in k) {
+      // Idempotência: já está na versão nova e o valor confere -> não escreve.
+      if (jaAuto && antigo === novo && k.percentualVersao === PERCENTUAL_VERSAO) {
         pulados++;
         continue;
       }
 
-      const patch = { percentual: novo, percentualOrigem: "auto" };
+      const patch = { percentual: novo, percentualOrigem: "auto", percentualVersao: PERCENTUAL_VERSAO };
       if (!("percentualManualLegado" in k) && !jaAuto) {
         patch.percentualManualLegado = antigo;
       }
@@ -264,6 +265,7 @@ async function recalcularPercentualTodos() {
 
       k.percentual = novo;
       k.percentualOrigem = "auto";
+      k.percentualVersao = PERCENTUAL_VERSAO;
       k.rev = patch.rev;
       if (patch.percentualManualLegado !== undefined) k.percentualManualLegado = patch.percentualManualLegado;
     } catch (e) {
